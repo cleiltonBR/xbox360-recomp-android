@@ -18,7 +18,7 @@ APK debug sem jogo que provou o caminho inteiro no aparelho (2026-12-27):
 SDK `android-arm64` (API 34+, Vulkan), app sobre `rex::app::App`, janela
 SDL3, driver Xenos→Vulkan, "MARCO 0: OK" na tela e log compartilhável.
 
-## Marco 1a — extrator de executável (v0.2.1, SDK 0.16.1)
+## Marco 1a — extrator de executável (v0.2.2, SDK 0.16.1)
 
 Primeiro alvo: **Enemy Front** (ISO do dono). O app extrai da ISO escolhida
 no seletor do Android **somente** `default.xex` + módulos `*.xex`/`*.dll`,
@@ -32,7 +32,10 @@ Teste de host do parser (imagem sintética, sem dado de jogo):
 `g++ -std=c++17 -I src tests/host_test.cpp -o /tmp/host_test && /tmp/host_test`
 
 ### Teste (1 minuto)
-1. Instale `Xbox360Recomp-Extrator-v0.2.1.apk` por cima (Android 14+).
+1. **Uma vez só:** desinstale a versão antiga (até v0.2.1) e instale
+   `Xbox360Recomp-Extrator-v0.2.2.apk` (Android 14+). A assinatura mudou
+   para a chave fixa do projeto; da v0.2.2 em diante toda versão instala
+   por cima, preservando os dados.
 2. Abra **Xbox 360 Recomp - Extrator**, toque **Extrair executável da ISO**
    e escolha a ISO do Enemy Front.
 3. Deu certo: tela nomeia `default.xex` (+ módulos) com tamanho/SHA-256 e
@@ -42,5 +45,14 @@ Teste de host do parser (imagem sintética, sem dado de jogo):
 ## Build
 GitHub Actions (`.github/workflows/marco0.yml`): Ubuntu 24.04, Clang 20,
 JDK 17, Android SDK 34, NDK r29 (Clang 21), SDK ReXGlue v0.16.1 preset
-`android-arm64`, APK via `rexglue_add_android_apk` (assinatura debug, como o
-SDK entrega).
+`android-arm64`, APK via `rexglue_add_android_apk` e reempacotamento por
+`tools/reempacotar_apk.sh`: `versionCode`/`versionName` reais (esquema
+`maior*10000+menor*100+correcao`, ex. v0.2.2 = 202; subir a cada versão) e
+assinatura com a **chave fixa do projeto**
+(`android/assinatura-fixa.keystore.b64`, certificado SHA-256
+`2069cf2977c21f8cc587f687b2b823802f34a4d8d50b7257fe9081934518c859`).
+Sem isso o SDK gera chave debug nova a cada build e o Android recusa
+instalar por cima. Tradeoff declarado: o repositório é público e a chave é
+debug de app pessoal sem dados (o app já é `debuggable`); qualquer um pode
+assinar um APK com a mesma identidade, então só instale builds vindos deste
+projeto/chat.

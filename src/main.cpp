@@ -1,4 +1,4 @@
-// Xbox 360 Recomp - Android, Marco 1a: extrator de executável (v0.2.1).
+// Xbox 360 Recomp - Android, Marco 1a: extrator de executável (v0.2.2).
 //
 // Marco 0 provou a toolchain no aparelho (2026-12-27). Agora o app extrai,
 // da ISO do dono escolhida no seletor do Android, SOMENTE default.xex e
@@ -460,7 +460,7 @@ class Marco1aDialog final : public rex::ui::DialogBase {
     ImGui::Begin("Marco 1a", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-    ImGui::TextUnformatted("Xbox 360 Recomp - Android (v0.2.1)");
+    ImGui::TextUnformatted("Xbox 360 Recomp - Android (v0.2.2)");
     ImGui::TextUnformatted("Marco 1a: extrair o executável da ISO do Enemy Front");
     ImGui::Separator();
 
@@ -531,7 +531,7 @@ class Marco1aDialog final : public rex::ui::DialogBase {
 class Marco1aApp final : public rex::app::App, public rex::ui::IUIEventListener {
  public:
   Marco1aApp() : App("xbox360-recomp-marco1a") {
-    MarcoLog("=== Marco 1a iniciado: extrator de executável v0.2.1 ===");
+    MarcoLog("=== Marco 1a iniciado: extrator de executável v0.2.2 ===");
   }
 
  protected:

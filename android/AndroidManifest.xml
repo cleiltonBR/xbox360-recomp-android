@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Manifest do APK final, usado por tools/reempacotar_apk.sh.
+     Espelha o template do ReXGlue SDK (cmake/android/AndroidManifest.xml.in)
+     porque rexglue_add_android_apk nao aceita versionCode/versionName nem
+     chave de assinatura propria: sem versao e com chave debug nova a cada
+     build, o Android recusa instalar por cima. versionCode/versionName sao
+     injetados pelo aapt2 no reempacotamento (ver workflow).
+     Se o SDK mudar activity/permissoes/bibliotecas, atualizar aqui tambem. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="br.cleilton.xbox360recomp">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="Xbox 360 Recomp - Extrator"
+        android:allowBackup="false"
+        android:debuggable="true"
+        android:extractNativeLibs="true"
+        android:hasCode="true"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <activity
+            android:name="dev.rexglue.app.ReXActivity"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="dev.rexglue.libraries"
+                android:value="libmarco0.so,libSDL3.so,librexbase.so" />
+        </activity>
+    </application>
+</manifest>
