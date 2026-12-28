@@ -1,4 +1,4 @@
-// Xbox 360 Recomp - Android, Marco 1a: extrator de executável (v0.2.0).
+// Xbox 360 Recomp - Android, Marco 1a: extrator de executável (v0.2.1).
 //
 // Marco 0 provou a toolchain no aparelho (2026-12-27). Agora o app extrai,
 // da ISO do dono escolhida no seletor do Android, SOMENTE default.xex e
@@ -133,7 +133,8 @@ void ExtractWorker(std::string uri) {
     return;
   }
   const int64_t iso_size = SDL_SeekIO(io, 0, 2 /*SEEK_END*/);
-  Status("ISO aberta: " + HumanSize(uint64_t(iso_size > 0 ? iso_size : 0)));
+  Status("ISO aberta: " + HumanSize(uint64_t(iso_size > 0 ? iso_size : 0)) + " (" +
+         std::to_string(iso_size > 0 ? iso_size : 0) + " bytes exatos)");
 
   auto reader = [&](uint64_t offset, void* dst, size_t len) {
     if (SDL_SeekIO(io, int64_t(offset), 0 /*SEEK_SET*/) < 0) return false;
@@ -149,7 +150,9 @@ void ExtractWorker(std::string uri) {
 
   xdvdfs::Volume volume;
   std::string error;
-  if (!xdvdfs::OpenVolume(reader, volume, error)) {
+  const uint64_t file_size = iso_size > 0 ? uint64_t(iso_size) : 0;
+  if (!xdvdfs::OpenVolume(reader, file_size, volume, error,
+                          [](const std::string& line) { Status(line); })) {
     Status("ERRO: " + error);
     SDL_CloseIO(io);
     g_busy = false;
@@ -457,7 +460,7 @@ class Marco1aDialog final : public rex::ui::DialogBase {
     ImGui::Begin("Marco 1a", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-    ImGui::TextUnformatted("Xbox 360 Recomp - Android (v0.2.0)");
+    ImGui::TextUnformatted("Xbox 360 Recomp - Android (v0.2.1)");
     ImGui::TextUnformatted("Marco 1a: extrair o executável da ISO do Enemy Front");
     ImGui::Separator();
 
@@ -528,7 +531,7 @@ class Marco1aDialog final : public rex::ui::DialogBase {
 class Marco1aApp final : public rex::app::App, public rex::ui::IUIEventListener {
  public:
   Marco1aApp() : App("xbox360-recomp-marco1a") {
-    MarcoLog("=== Marco 1a iniciado: extrator de executável v0.2.0 ===");
+    MarcoLog("=== Marco 1a iniciado: extrator de executável v0.2.1 ===");
   }
 
  protected:

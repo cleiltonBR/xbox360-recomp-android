@@ -18,7 +18,7 @@ APK debug sem jogo que provou o caminho inteiro no aparelho (2026-12-27):
 SDK `android-arm64` (API 34+, Vulkan), app sobre `rex::app::App`, janela
 SDL3, driver Xenos→Vulkan, "MARCO 0: OK" na tela e log compartilhável.
 
-## Marco 1a — extrator de executável (v0.2.0, SDK 0.16.1)
+## Marco 1a — extrator de executável (v0.2.1, SDK 0.16.1)
 
 Primeiro alvo: **Enemy Front** (ISO do dono). O app extrai da ISO escolhida
 no seletor do Android **somente** `default.xex` + módulos `*.xex`/`*.dll`,
@@ -32,7 +32,7 @@ Teste de host do parser (imagem sintética, sem dado de jogo):
 `g++ -std=c++17 -I src tests/host_test.cpp -o /tmp/host_test && /tmp/host_test`
 
 ### Teste (1 minuto)
-1. Instale `Xbox360Recomp-Extrator-v0.2.0.apk` por cima (Android 14+).
+1. Instale `Xbox360Recomp-Extrator-v0.2.1.apk` por cima (Android 14+).
 2. Abra **Xbox 360 Recomp - Extrator**, toque **Extrair executável da ISO**
    e escolha a ISO do Enemy Front.
 3. Deu certo: tela nomeia `default.xex` (+ módulos) com tamanho/SHA-256 e

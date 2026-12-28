@@ -6,8 +6,11 @@
 // - setor = 2048 bytes; descritor de volume no setor 0x20 da partição de
 //   jogo: magic "MICROSOFT*XBOX*MEDIA" (20 bytes), setor da tabela raiz
 //   (u32 LE em +20) e tamanho da tabela raiz (u32 LE em +24).
-// - partição de jogo: XGD2 em 0xFDA0000, XGD3 em 0x2080000, imagem já
-//   extraída (GDFX) em 0. Probamos os três e conferimos o magic.
+// - partição de jogo: XGD2 em 0xFD90000 (descritor em 0xFDA0000),
+//   XGD3 em 0x2080000, XGD1 em 0x18300000, XGD2 híbrido em 0x89D80000,
+//   imagem já extraída (GDFX/XISO) em 0. Provamos todos e conferimos o
+//   magic; se nenhum casar, varremos os primeiros 512 MiB em busca do
+//   magic alinhado a setor (sem copiar a ISO).
 // - tabela de diretório: árvore binária de entradas; cada entrada:
 //   u16 filho esquerdo, u16 filho direito (deslocamentos em unidades de
 //   4 bytes a partir do início da tabela; 0xFFFF = nenhum), u32 setor
@@ -18,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <string>
@@ -108,8 +112,8 @@ inline bool ParseDirTable(const Reader& read, uint64_t base, uint32_t sector, ui
     } else {
       out.push_back(entry);
     }
-    if (left != 0xFFFF) stack.push_back(left);
-    if (right != 0xFFFF) stack.push_back(right);
+    if (left != 0xFFFF && left != 0) stack.push_back(left);
+    if (right != 0xFFFF && right != 0) stack.push_back(right);
   }
   for (const Entry& dir : dirs) {
     out.push_back(dir);
@@ -121,22 +125,115 @@ inline bool ParseDirTable(const Reader& read, uint64_t base, uint32_t sector, ui
   return true;
 }
 
-// Abre o volume: prova as bases conhecidas e enumera tudo.
-inline bool OpenVolume(const Reader& read, Volume& volume, std::string& error) {
-  static constexpr uint64_t kBases[] = {0xFDA0000ull, 0x2080000ull, 0ull, 0x18300000ull};
-  for (uint64_t base : kBases) {
-    std::vector<uint8_t> desc;
-    if (!ReadExact(read, base + 0x20 * kSectorSize, desc, 0x800)) continue;
-    if (std::memcmp(desc.data(), kMagic, 20) != 0) continue;
-    const uint32_t root_sector = Rd32(desc.data() + 20);
-    const uint32_t root_size = Rd32(desc.data() + 24);
-    volume.base = base;
-    volume.entries.clear();
-    if (!ParseDirTable(read, base, root_sector, root_size, "", volume.entries, error, 0)) {
-      return false;
-    }
-    return true;
+// Diagnóstico textual (PT-BR) de cada offset provado, para o log do app:
+// um único teste no aparelho decide mesmo se a abertura ainda falhar.
+using Diag = std::function<void(const std::string&)>;
+
+inline std::string Hex64(uint64_t v) {
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "0x%llX", (unsigned long long)v);
+  return buf;
+}
+
+inline std::string PreviewBytes(const uint8_t* p, size_t n) {
+  std::string out = "\"";
+  for (size_t i = 0; i < n; ++i) {
+    const uint8_t c = p[i];
+    out += (c >= 0x20 && c < 0x7F) ? char(c) : '.';
   }
+  out += "\" hex:";
+  char buf[8];
+  for (size_t i = 0; i < n; ++i) {
+    std::snprintf(buf, sizeof(buf), " %02X", p[i]);
+    out += buf;
+  }
+  return out;
+}
+
+// Tenta abrir com a partição de jogo em `base`. Devolve true só com magic
+// conferido e tabela raiz enumerada.
+inline bool TryBase(const Reader& read, uint64_t file_size, uint64_t base,
+                    const char* rotulo, Volume& volume, std::string& error,
+                    const Diag& diag, bool exige_magic_final) {
+  const uint64_t desc_off = base + 0x20 * kSectorSize;
+  auto log = [&](const std::string& m) { if (diag) diag(m); };
+  if (file_size > 0 && desc_off + kSectorSize > file_size) {
+    log("prova " + std::string(rotulo) + ": base " + Hex64(base) + ", descritor em " +
+        Hex64(desc_off) + " fora do arquivo (" + std::to_string(file_size) + " bytes)");
+    return false;
+  }
+  std::vector<uint8_t> desc;
+  if (!ReadExact(read, desc_off, desc, size_t(kSectorSize))) {
+    log("prova " + std::string(rotulo) + ": base " + Hex64(base) + ", descritor em " +
+        Hex64(desc_off) + ": FALHA DE LEITURA");
+    return false;
+  }
+  const bool magic = std::memcmp(desc.data(), kMagic, 20) == 0;
+  const bool magic_final = std::memcmp(desc.data() + 0x7EC, kMagic, 20) == 0;
+  log("prova " + std::string(rotulo) + ": base " + Hex64(base) + ", descritor em " +
+      Hex64(desc_off) + ": magic " + (magic ? "SIM" : "não") + ", magic final " +
+      (magic_final ? "SIM" : "não") + ", primeiros bytes " +
+      PreviewBytes(desc.data(), 20));
+  if (!magic || (exige_magic_final && !magic_final)) return false;
+  const uint32_t root_sector = Rd32(desc.data() + 20);
+  const uint32_t root_size = Rd32(desc.data() + 24);
+  log("descritor aceito em " + Hex64(desc_off) + ": tabela raiz setor " +
+      std::to_string(root_sector) + ", " + std::to_string(root_size) + " bytes");
+  Volume candidate;
+  candidate.base = base;
+  std::string parse_error;
+  if (!ParseDirTable(read, base, root_sector, root_size, "", candidate.entries,
+                     parse_error, 0)) {
+    log("tabela raiz não enumerou a partir da base " + Hex64(base) + ": " + parse_error);
+    error = parse_error;
+    return false;
+  }
+  volume = std::move(candidate);
+  return true;
+}
+
+// Abre o volume: bases conhecidas primeiro; depois varredura do magic
+// alinhado a setor nos primeiros 512 MiB (cobre XGD1 e variantes de
+// mastering), validando magic final + tabela raiz em cada achado.
+inline bool OpenVolume(const Reader& read, uint64_t file_size, Volume& volume,
+                       std::string& error, const Diag& diag = nullptr) {
+  struct Candidate { uint64_t base; const char* rotulo; };
+  static constexpr Candidate kCandidates[] = {
+      {0xFD90000ull, "XGD2"},  {0x2080000ull, "XGD3"}, {0ull, "GDFX/XISO"},
+      {0x18300000ull, "XGD1"}, {0x89D80000ull, "XGD2 híbrido"},
+  };
+  if (diag)
+    diag("tamanho exato da ISO: " + std::to_string(file_size) + " bytes (" +
+         Hex64(file_size) + ")");
+  for (const Candidate& c : kCandidates) {
+    if (TryBase(read, file_size, c.base, c.rotulo, volume, error, diag, false))
+      return true;
+  }
+  // Varredura de reserva: lê em blocos de 4 MiB, sem copiar a ISO.
+  const uint64_t scan_end =
+      std::min<uint64_t>(file_size ? file_size : 512ull * 1024 * 1024,
+                         512ull * 1024 * 1024);
+  if (diag)
+    diag("nenhuma base conhecida casou; varrendo o magic alinhado a setor até " +
+         Hex64(scan_end));
+  std::vector<uint8_t> chunk;
+  for (uint64_t off = 0; off + kSectorSize <= scan_end; off += 4ull * 1024 * 1024) {
+    const size_t len = size_t(std::min<uint64_t>(4ull * 1024 * 1024, scan_end - off));
+    if (!ReadExact(read, off, chunk, len)) {
+      if (diag) diag("varredura: falha de leitura em " + Hex64(off));
+      break;
+    }
+    for (size_t pos = 0; pos + 20 <= len; pos += size_t(kSectorSize)) {
+      if (std::memcmp(chunk.data() + pos, kMagic, 20) != 0) continue;
+      const uint64_t desc_off = off + pos;
+      if (desc_off < 0x20 * kSectorSize) continue;
+      const uint64_t base = desc_off - 0x20 * kSectorSize;
+      if (diag) diag("varredura achou magic em " + Hex64(desc_off));
+      if (TryBase(read, file_size, base, "varredura", volume, error, diag, true))
+        return true;
+    }
+  }
+  if (diag) diag("varredura terminou sem descritor válido");
   error =
       "ISO não reconhecida como disco de Xbox 360 (sem descritor XDVDFS). "
       "Confira se escolheu a ISO do jogo, não um arquivo compactado.";
