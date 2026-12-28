@@ -23,7 +23,11 @@ BT="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 JAR="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
 
-TMP="$(mktemp -d)"
+# TMP no workspace, nao em /tmp: o reempacotamento mantem varias copias de
+# ~55 MB (extraido, nao alinhado, alinhado, assinado) e /tmp pode ser
+# tmpfs pequeno (local) ou disputar disco com o build do SDK (runner:
+# runs #4 e #5 morreram com exit 9 neste passo).
+TMP="$(mktemp -d "$RAIZ/.reempacotar.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 # Runner do Actions ja vem de compilar o SDK inteiro: teto de heap do Java
 # para jar/apksigner nao disputarem memoria com o resto (run #4 morreu com
@@ -31,6 +35,14 @@ trap 'rm -rf "$TMP"' EXIT
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx512m}"
 echo "reempacotar: inicio (entrada=$ENTRADA versao=$VERSION_NAME/$VERSION_CODE)"
 free -m 2>/dev/null | head -2 || true
+df -h "$RAIZ" | tail -1
+# Copia a entrada e libera o disco do build (SDK + app somam GBs no runner;
+# nada disso e necessario depois que o APK do SDK existe).
+cp "$ENTRADA" "$TMP/entrada.apk"
+ENTRADA="$TMP/entrada.apk"
+rm -rf "$RAIZ/rexglue-sdk" "$RAIZ/out"
+df -h "$RAIZ" | tail -1
+echo "reempacotar: disco do build liberado"
 
 # Conteudo do APK do SDK: classes.dex + lib/<abi>/*.so (sem assinatura antiga).
 mkdir -p "$TMP/stage"
@@ -46,9 +58,10 @@ echo "reempacotar: conteudo extraido"
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   -o "$TMP/unaligned.apk"
 echo "reempacotar: manifest linkado"
-# Libs e dex armazenados sem compressao (zip -0): .so precisa ficar
-# mapeavel/alinhado e comprimir 50+ MB so gasta memoria do runner.
-(cd "$TMP/stage" && zip -q -0 -r "$TMP/unaligned.apk" classes.dex lib)
+# Compressao rapida (-1): sem compressao as libs somam ~200 MB e estouram
+# disco/memoria do runner (exit 9); -1 volta ao tamanho normal sem o custo
+# do jar. extractNativeLibs=true no manifest, entao .so comprimida e ok.
+(cd "$TMP/stage" && zip -q -1 -r "$TMP/unaligned.apk" classes.dex lib)
 echo "reempacotar: conteudo inserido"
 "$BT/zipalign" -f -p 4 "$TMP/unaligned.apk" "$TMP/aligned.apk"
 echo "reempacotar: alinhado"
