@@ -25,12 +25,19 @@ JAR="${JAVA_HOME:+$JAVA_HOME/bin/}jar"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+# Runner do Actions ja vem de compilar o SDK inteiro: teto de heap do Java
+# para jar/apksigner nao disputarem memoria com o resto (run #4 morreu com
+# exit 9 neste passo).
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx512m}"
+echo "reempacotar: inicio (entrada=$ENTRADA versao=$VERSION_NAME/$VERSION_CODE)"
+free -m 2>/dev/null | head -2 || true
 
 # Conteudo do APK do SDK: classes.dex + lib/<abi>/*.so (sem assinatura antiga).
 mkdir -p "$TMP/stage"
 (cd "$TMP/stage" && unzip -q "$ENTRADA" 'classes.dex' 'lib/*')
 test -f "$TMP/stage/classes.dex"
 ls "$TMP/stage/lib/arm64-v8a/"*.so >/dev/null
+echo "reempacotar: conteudo extraido"
 
 # Manifest nosso (espelho do template do SDK) com versao injetada.
 "$BT/aapt2" link -I "$ANDROID_JAR" \
@@ -38,16 +45,23 @@ ls "$TMP/stage/lib/arm64-v8a/"*.so >/dev/null
   --min-sdk-version 34 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   -o "$TMP/unaligned.apk"
-"$JAR" --update --no-manifest --file "$TMP/unaligned.apk" \
-  -C "$TMP/stage" classes.dex -C "$TMP/stage" lib
+echo "reempacotar: manifest linkado"
+# Libs e dex armazenados sem compressao (zip -0): .so precisa ficar
+# mapeavel/alinhado e comprimir 50+ MB so gasta memoria do runner.
+(cd "$TMP/stage" && zip -q -0 -r "$TMP/unaligned.apk" classes.dex lib)
+echo "reempacotar: conteudo inserido"
 "$BT/zipalign" -f -p 4 "$TMP/unaligned.apk" "$TMP/aligned.apk"
+echo "reempacotar: alinhado"
 
 base64 -d "$KEYSTORE_B64" > "$TMP/assinatura-fixa.keystore"
+# minSdk 34: assinatura v2/v3 basta; v1 (JAR) so adiciona trabalho.
 "$BT/apksigner" sign \
+  --v1-signing-enabled false \
   --ks "$TMP/assinatura-fixa.keystore" \
   --ks-pass pass:android --key-pass pass:android \
   --ks-key-alias androiddebugkey \
   --out "$SAIDA" "$TMP/aligned.apk"
+echo "reempacotar: assinado"
 
 # Verificacao: assinatura valida + hash do certificado no log (conferencia
 # futura: tem que ser o mesmo em todo build).
