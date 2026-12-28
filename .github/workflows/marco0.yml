@@ -1,4 +1,4 @@
-name: Marco 0 — APK Android (ReXGlue 0.16.0)
+name: Marco 1a — Extrator APK Android (ReXGlue 0.16.1)
 
 on:
   push:
@@ -9,15 +9,20 @@ permissions:
   contents: write
 
 env:
-  REXGLUE_TAG: v0.16.0
+  REXGLUE_TAG: v0.16.1
   NDK_VERSION: 29.0.14206865
-  APK_NAME: Xbox360Recomp-Marco0-v0.1.0.apk
+  APK_NAME: Xbox360Recomp-Extrator-v0.2.0.apk
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Teste de host do parser XDVDFS (imagem sintética)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -I src tests/host_test.cpp -o /tmp/host_test
+          /tmp/host_test
 
       - name: Ferramentas do host (Clang 20, lld, GCC 13, Ninja)
         run: |
@@ -53,7 +58,7 @@ jobs:
           cmake --preset android-arm64
           cmake --build out/build/android-arm64 --target install --parallel "$(nproc)"
 
-      - name: Compilar o app Marco 0 e gerar o APK
+      - name: Compilar o app Marco 1a e gerar o APK
         run: |
           cmake -S . -B out/build/android-arm64 -G "Ninja Multi-Config" \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
@@ -68,15 +73,15 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Xbox360Recomp-Marco0-v0.1.0
+          name: Xbox360Recomp-Extrator-v0.2.0
           path: ${{ env.APK_NAME }}
 
-      - name: Publicar release marco-0
+      - name: Publicar release marco-1a
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete marco-0 --yes --cleanup-tag || true
-          gh release create marco-0 "$APK_NAME" \
-            --title "Marco 0 v0.1.0 — prova da toolchain" \
-            --notes "APK debug sem jogo: abre, desenha o veredito na tela e compartilha o log num toque. Requer Android 14+ ARM64."
+          gh release delete marco-1a --yes --cleanup-tag || true
+          gh release create marco-1a "$APK_NAME" \
+            --title "Marco 1a v0.2.0 — extrator de executável" \
+            --notes "APK debug: extrai somente default.xex e módulos .xex/.dll da ISO do dono para ZIP compartilhável. Sem dados de jogo. Requer Android 14+ ARM64."
