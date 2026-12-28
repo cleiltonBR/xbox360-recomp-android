@@ -11,7 +11,9 @@ permissions:
 env:
   REXGLUE_TAG: v0.16.1
   NDK_VERSION: 29.0.14206865
-  APK_NAME: Xbox360Recomp-Extrator-v0.2.0.apk
+  APK_NAME: Xbox360Recomp-Extrator-v0.2.2.apk
+  VERSION_CODE: '202'
+  VERSION_NAME: '0.2.2'
 
 jobs:
   build:
@@ -67,13 +69,22 @@ jobs:
             -Drexglue_DIR="$GITHUB_WORKSPACE/rexglue-sdk/out/install/android-arm64/lib/cmake/rexglue"
           cmake --build out/build/android-arm64 --config Release \
             --target marco0_android --parallel "$(nproc)"
-          cp out/build/android-arm64/marco0_android/Release/marco0_android.apk "$APK_NAME"
-          ls -lh "$APK_NAME"
+          ls -lh out/build/android-arm64/marco0_android/Release/marco0_android.apk
+
+      # O rexglue_add_android_apk nao aceita versionCode/versionName nem chave
+      # propria (chave debug nova a cada build = Android recusa instalar por
+      # cima). Reempacota com versao real e a chave fixa do projeto, e
+      # verifica assinatura + hash do certificado no log.
+      - name: Reempacotar com versão e assinatura fixa (instala por cima)
+        run: |
+          bash tools/reempacotar_apk.sh \
+            out/build/android-arm64/marco0_android/Release/marco0_android.apk \
+            "$APK_NAME" "$VERSION_CODE" "$VERSION_NAME"
           unzip -l "$APK_NAME"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Xbox360Recomp-Extrator-v0.2.0
+          name: Xbox360Recomp-Extrator-v0.2.2
           path: ${{ env.APK_NAME }}
 
       - name: Publicar release marco-1a
@@ -83,5 +94,5 @@ jobs:
         run: |
           gh release delete marco-1a --yes --cleanup-tag || true
           gh release create marco-1a "$APK_NAME" \
-            --title "Marco 1a v0.2.0 — extrator de executável" \
-            --notes "APK debug: extrai somente default.xex e módulos .xex/.dll da ISO do dono para ZIP compartilhável. Sem dados de jogo. Requer Android 14+ ARM64."
+            --title "Marco 1a v0.2.2 — extrator de executável" \
+            --notes "APK debug: extrai somente default.xex e módulos .xex/.dll da ISO do dono para ZIP compartilhável. Sem dados de jogo. Requer Android 14+ ARM64. Assinatura fixa do projeto: desinstalar uma vez a versão até v0.2.1; da v0.2.2 em diante instala por cima."
